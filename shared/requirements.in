@@ -4,7 +4,7 @@
 #   uv pip compile -p 3.13 -c c.txt shared/requirements.in -o shared/requirements.txt
 decorator
 markdown
-orjson==3.12.0
+orjson==3.13.0
 protobuf>=6,<8
 requests[socks]
 typing-extensions

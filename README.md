@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/krmanik/kioku/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/krmanik/kioku?label=version"></a>
-  <img alt="Anki 26.09.4+fsrs7" src="https://img.shields.io/badge/Anki-26.09.4%2Bfsrs7-2563EB">
+  <img alt="Anki 26.11b1+fsrs7" src="https://img.shields.io/badge/Anki-26.11b1%2Bfsrs7-2563EB">
   <img alt="iOS 17+" src="https://img.shields.io/badge/iOS-17%2B-000000?logo=apple&logoColor=white">
   <img alt="Android 7+" src="https://img.shields.io/badge/Android-7%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white">
@@ -88,7 +88,7 @@ More, including the web and server variants: [screenshots](docs/screenshots.md).
 ## Features
 
 - **Anki desktop, unmodified**: the Anki FSRS-7 fork's own Python code and
-  Rust core on the iPhone and iPad (26.09.4+fsrs7), Anki 26.09.4's
+  Rust core on the iPhone and iPad (26.11b1+fsrs7), Anki 26.09.4's
   elsewhere, with a thin layer that fits it to a phone.
 - **Desktop add-ons** from AnkiWeb, installed inside the app.
 - **Made for touch**: big type, drag to scroll, the keyboard opens on text
