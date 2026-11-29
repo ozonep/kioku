@@ -851,6 +851,17 @@ def t_review_focus():
                 yield 0.5
             check(ok, "the next card's typing box has the page's focus, but WebKit"
                   " started no input session (no keyboard, keys go elsewhere)")
+            # type as the on-screen keyboard does (its Return is a key
+            # event, not text: not emulated here)
+            web = mw.web.page()._web
+            web.type_text("kioku")
+            typed = ""
+            for _ in range(20):
+                typed = yield Js(mw.web, "document.getElementById('typeans').value")
+                if typed == "kioku":
+                    break
+                yield 0.25
+            check(typed == "kioku", f"typing reached the box: {typed!r}")
     finally:
         mw.moveToState("deckBrowser")
         col().remove_notes(nids)
@@ -1583,6 +1594,137 @@ def t_programs():
     return ", ".join(results)
 
 
+def t_main_window_keyboard():
+    """Issue #4: on Android before 15 the keyboard's adjustResize resized
+    the main window, which Qt keeps maximized, and Android showed its new
+    surface above the Add window for a few frames (menu bar and black
+    around the editor). The main window keeps the size it has without the
+    keyboard, like the other windows (windows._fill_main)."""
+    if sys.platform != "android":
+        raise Skip(sys.platform)
+    import aqt
+    from aqt.qt import Qt
+    from kioku import windows
+
+    yield 0
+    mw = aqt.mw
+    states = mw.windowHandle().windowStates()
+    check(not states & Qt.WindowState.WindowMaximized, f"main window maximized: {states}")
+    avail = windows._available()
+    geo = mw.geometry()
+    check(geo.top() == avail.top() and geo.width() == avail.width() and geo.bottom() >= avail.bottom(),
+          f"main window {geo.getRect()} doesn't cover {avail.getRect()}")
+    return f"normal, {geo.width()}x{geo.height()}"
+
+
+def t_main_keyboard_bar():
+    """Android: the main window keeps its size while the keyboard is open
+    (windows._fill_main), so on Android 11 to 14 the reviewer's bottom bar
+    (Show Answer) stayed under the keyboard that its typing box opened.
+    kioku.screenedges keeps the window out of the part the keyboard covers.
+    A Qt line edit in the main window opens the keyboard here (a tap in the
+    page does the same in use)."""
+    if sys.platform != "android":
+        raise Skip(sys.platform)
+    import aqt
+    from aqt.qt import QGuiApplication, QLineEdit
+
+    mw = aqt.mw
+    im = QGuiApplication.inputMethod()
+    edit = QLineEdit(mw)
+    edit.setGeometry(0, mw.height() // 4, mw.width(), 40)
+    edit.show()
+    try:
+        edit.setFocus()
+        yield 0.3
+        im.show()
+        yield Until(lambda: im.isVisible() and not im.keyboardRectangle().isEmpty(), 10,
+                    "keyboard and its rectangle")
+        yield 1
+        ratio = mw.screen().devicePixelRatio()
+        top = im.keyboardRectangle().top() / ratio
+        bar = mw.bottomWeb
+        bottom = bar.mapToGlobal(bar.rect().bottomLeft()).y()
+        margin = mw.contentsMargins().bottom()
+    finally:
+        im.hide()
+        edit.deleteLater()
+    yield Until(lambda: not im.isVisible(), 10, "keyboard closed")
+    yield 0.5
+    check(bottom <= top + 1, f"bottom bar ends at y {bottom}, keyboard starts at {top:.0f}")
+    after = mw.contentsMargins().bottom()
+    check(after < margin, f"bottom margin {after} kept after the keyboard closed (was {margin})")
+    return f"bar ends {bottom}, keyboard at {top:.0f}, margin {margin} -> {after}"
+
+
+def t_keyboard_window_size():
+    """Issue #4: on Android 11 to 14 the keyboard's adjustResize resized the
+    app's window, and for a few frames Android showed the main window (drawn
+    on its own surface below) in place of the Browse, Add or Edit window.
+    KiokuActivity.onWindowAttributesChanged makes it adjustPan there: the
+    window keeps its size (Qt's available geometry stays) and Qt still gets
+    the keyboard's place (keyboardRectangle, which adjustNothing lost)."""
+    if sys.platform != "android":
+        raise Skip(sys.platform)
+    import platform
+
+    level = platform.android_ver().api_level
+    if not 30 <= level <= 34:
+        raise Skip(f"Android API {level}")
+    from aqt.qt import QGuiApplication, QRect
+
+    im = QGuiApplication.inputMethod()
+    screen = QGuiApplication.primaryScreen()
+    before = screen.availableGeometry()
+    heights = [before.height()]
+
+    def changed(rect: QRect) -> None:
+        heights.append(rect.height())
+
+    screen.availableGeometryChanged.connect(changed)
+    browser = aqt.dialogs.open("Browser", mw)
+    try:
+        yield Until(lambda: windows_of("Browser"), 15, "Browse window")
+        browser.form.searchEdit.lineEdit().setFocus()
+        yield 0.3
+        im.show()
+        yield Until(lambda: im.isVisible() and not im.keyboardRectangle().isEmpty(), 10,
+                    "keyboard and its rectangle")
+        yield 1
+        kbd = im.keyboardRectangle()
+    finally:
+        im.hide()
+        screen.availableGeometryChanged.disconnect(changed)
+        close_window(browser)
+    yield Until(lambda: not im.isVisible(), 10, "keyboard closed")
+    check(min(heights) == before.height(),
+          f"available height {before.height()} went down to {min(heights)} with the keyboard")
+    return f"window kept {before.width()}x{before.height()}, keyboard at y {kbd.y():.0f}"
+
+
+def t_symbol_glyphs():
+    """Symbols in Anki's Qt windows come from a font that has them. On
+    Android, Qt falls back only to the fonts QT_ANDROID_FONTS names, and the
+    system's Noto Sans Symbols file it kept for the family was the small
+    one: the Add window showed "History" with a box for Anki's down arrow
+    (kioku_platform._symbol_fonts, install_fonts)."""
+    from PyQt6.QtGui import QTextLayout
+    from aqt.utils import downArrow
+
+    yield 0
+    missing = []
+    for char in downArrow() + "\u25bc\u25b6\u2605\u2713":
+        layout = QTextLayout(char, QApplication.font())
+        layout.beginLayout()
+        layout.createLine()
+        layout.endLayout()
+        runs = layout.glyphRuns()
+        if not any(run.rawFont().supportsCharacter(ord(char)) for run in runs):
+            missing.append(f"U+{ord(char):04X}")
+    check(not missing, f"no font has {missing}")
+    return "all drawn"
+
+
 def t_accessibility():
     """Issue #22: with an accessibility service on that is not a screen
     reader (password managers, Xiaomi's and Samsung's system services), Qt's
@@ -1690,6 +1832,118 @@ def t_microphone():
     return f"recorded {seconds:.1f} s, {size} bytes"
 
 
+def safe_css(web: AnkiWebView, want: str):
+    """The page's --kioku-safe-* properties, once they are want (or 5 s)."""
+    css = None
+    for _ in range(20):
+        css = yield Js(web, "(() => { const s = getComputedStyle(document.documentElement);"
+                            " return ['top','right','bottom','left'].map("
+                            "x => s.getPropertyValue('--kioku-safe-' + x).trim()).join(' '); })()")
+        if css == want:
+            break
+        yield 0.25
+    return css
+
+
+def t_addon_window():
+    """Issues #32, #33: an add-on window that asks for it has no title bar
+    and reaches the screen's edges, its page padded by --kioku-safe-*; it
+    fills the screen before it is first drawn; add-ons can hide Anki's
+    menu row."""
+    from aqt.qt import QDialog, QMargins, QVBoxLayout
+    from kioku import windows
+
+    w = QDialog(mw)
+    w.setWindowTitle("Kioku add-on window test")
+    QVBoxLayout(w).setContentsMargins(0, 0, 0, 0)
+    web = AnkiWebView(parent=w)
+    w.layout().addWidget(web)
+    web.stdHtml("<p id=kt>add-on page</p>")
+    w.setProperty("kioku_hide_titlebar", True)
+    w.setProperty("kioku_edge_to_edge", True)
+    w.resize(300, 200)
+    w.show()
+    try:
+        avail = windows._available()
+        size = w.size()
+        check(size.width() >= avail.width() and size.height() >= avail.height(),
+              f"{size.width()}x{size.height()} when shown, screen {avail.width()}x{avail.height()}")
+        yield 0.5
+        check(windows.WindowManager._bar(w) is None, "title bar added")
+        m = w.contentsMargins()
+        # Android: the window is a pixel taller than the screen (windows._fill)
+        check((m.left(), m.top(), m.right(), m.bottom()) == (0, 0, 0, windows._overhang(w)),
+              f"margins {(m.left(), m.top(), m.right(), m.bottom())}")
+        safe = QMargins(w.windowHandle().safeAreaMargins())
+        # Android: minus the window's pixel below the screen, whose margin is set
+        safe.setBottom(max(0, safe.bottom() - windows._overhang(w)))
+        area = windows.safe_area(w)
+        check(area == safe, f"safe_area {(area.left(), area.top(), area.right(), area.bottom())}"
+              f" != {(safe.left(), safe.top(), safe.right(), safe.bottom())}")
+        want = " ".join(f"{v}px" for v in (safe.top(), safe.right(), safe.bottom(), safe.left()))
+        css = yield from safe_css(web, want)
+        check(css == want, f"page has {css!r}, safe area {want}")
+        # given back the title bar, the window keeps out of the status bar
+        w.setProperty("kioku_hide_titlebar", False)
+        w.setProperty("kioku_edge_to_edge", False)
+        yield 0.3
+        m = w.contentsMargins()
+        check(m.top() == safe.top() + windows.BAR_HEIGHT and windows.safe_area(w) == QMargins(),
+              f"with title bar: top margin {m.top()}")
+        css = yield from safe_css(web, "0px 0px 0px 0px")
+        check(css == "0px 0px 0px 0px", f"page kept {css!r} after edge to edge was turned off")
+        # the menu row
+        bar = mw.form.menubar
+        mw.setProperty("kioku_hide_menu_row", True)
+        check(bar.maximumHeight() == 0, "menu row still shown")
+        mw.setProperty("kioku_hide_menu_row", None)
+        check(bar.maximumHeight() > 0 or mw.fullscreen or not mw.pm.meta.get("kioku_menu_row", True),
+              "menu row not given back")
+    finally:
+        mw.setProperty("kioku_hide_menu_row", None)
+        w.close()
+    return f"safe area {want}"
+
+
+def t_safe_mode_request():
+    """Issue #32: the app icon's "Start in Safe Mode" while Kioku runs
+    leaves a request (iOS: the scene delegate's shortcut method, added in
+    main.mm) and Kioku offers to close; Cancel drops the request."""
+    from aqt.qt import QMessageBox
+    from kioku import safemode
+
+    request = os.path.join(kioku_platform.documents_dir(), safemode.REQUEST)
+    check(not os.path.exists(request), "a request was left from before")
+    how = "request file"
+    if sys.platform == "ios":
+        from rubicon.objc import ObjCClass
+        from kioku_platform.webview import prop
+
+        app = prop(ObjCClass("UIApplication"), "sharedApplication")
+        scene = prop(app, "connectedScenes").anyObject()
+        item = ObjCClass("UIApplicationShortcutItem").alloc().initWithType_localizedTitle_(
+            "io.ankidesk.kioku.safe-mode", "Start in Safe Mode")
+        prop(scene, "delegate").windowScene_performActionForShortcutItem_completionHandler_(scene, item, None)
+        how = "scene delegate's shortcut method"
+    else:
+        open(request, "w").close()
+    try:
+        check(os.path.exists(request), f"no request from the {how}")
+        safemode._request_while_running()
+        boxes = lambda: [w for w in QApplication.topLevelWidgets()  # noqa: E731
+                         if isinstance(w, QMessageBox) and w.isVisible() and "safe mode" in w.text()]
+        yield Until(lambda: boxes(), 10, "the offer to close Kioku")
+        box = boxes()[0]
+        labels = [b.text() for b in box.buttons()]
+        check("Close Kioku" in labels, f"buttons {labels}")
+        box.button(QMessageBox.StandardButton.Cancel).click()
+        yield Until(lambda: not os.path.exists(request), 5, "request dropped on Cancel")
+    finally:
+        if os.path.exists(request):
+            os.remove(request)
+    return f"{how}, offer to close, Cancel dropped it"
+
+
 def t_https():
     if not NETWORK:
         raise Skip("network tests turned off")
@@ -1757,8 +2011,14 @@ TESTS = [
     ("python-packages", t_python_packages),
     ("programs", t_programs),
     ("microphone", t_microphone),
+    ("main-window-keyboard", t_main_window_keyboard),
+    ("main-keyboard-bar", t_main_keyboard_bar),
+    ("keyboard-window-size", t_keyboard_window_size),
+    ("symbol-glyphs", t_symbol_glyphs),
     ("accessibility", t_accessibility),
     ("ankiweb-service", t_ankiweb_service),
+    ("addon-window", t_addon_window),
+    ("safe-mode-request", t_safe_mode_request),
     ("https", t_https),
     ("cleanup", t_cleanup),
 ]

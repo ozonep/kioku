@@ -14,6 +14,17 @@ All releases: [GitHub Releases](https://github.com/krmanik/kioku/releases).
 - Sync server on the iPhone and iPad: FSRS-7 memory states, RWKV history
   boundaries and the fork's preset options sync through it, with Anki
   desktop built from the same commit of the fork.
+- iPad, iPhone, Android: a JSON error with a very large document no
+  longer closes the app; Anki shows the error instead.
+- Web on iPhone and iPad: Install from file and Import can choose
+  `.ankiaddon`, `.apkg` and `.colpkg` files; the file picker had greyed
+  them out ([issue #34](https://github.com/krmanik/kioku/issues/34)).
+- Android: the reviewer's Show Answer and answer buttons stay above the
+  on-screen keyboard while you type in a card's answer box.
+- Preferences › Hide bottom bar / Hide top bar during review on a touch
+  screen: tap the card to show the hidden bars, tap again to hide them.
+  Answering hides them again. Before, the answer buttons never came back
+  without a mouse.
 - Web: menus and the reviewer's buttons (Edit, More) work again. Each
   showed an error (`'WebView' has no attribute 'set_touchable'`). A tap
   on a page now closes an open menu, as in the apps.
@@ -36,6 +47,27 @@ All releases: [GitHub Releases](https://github.com/krmanik/kioku/releases).
 - iPhone: bigger buttons on the review screen in portrait. Show Answer
   spans the screen and the answer buttons share its width, 50 points
   tall instead of 34.
+- Android 14 and older: the Add window no longer flashes black around
+  its editor when the keyboard opens or closes
+  ([issue #4](https://github.com/krmanik/kioku/issues/4)).
+- Android: the Add window's History button shows its down arrow (▾)
+  instead of a box, and other symbols in Anki's windows draw too.
+- Add-ons can hide the title bar of their windows, let them reach the
+  screen's edges (under the status bar, the home indicator and, in
+  landscape, the notch) and hide Anki's menu row
+  ([issue #32](https://github.com/krmanik/kioku/issues/32)). See
+  [Add-ons](using/addons.md#for-add-on-developers-windows-on-a-phone).
+- Windows open at their full-screen size: they no longer show at their
+  desktop size for a moment first
+  ([issue #33](https://github.com/krmanik/kioku/issues/33)).
+- iPhone in landscape: the title bar's **‹ Back** keeps clear of the
+  notch.
+- Safe mode on iPhone, iPad, Android and the web: Anki without add-ons,
+  for an add-on that keeps Kioku from starting
+  ([issue #32](https://github.com/krmanik/kioku/issues/32)). Touch and
+  hold the app icon › **Start in Safe Mode**; after a start that didn't
+  finish Kioku asks; on the web add `?safe=1`. See
+  [A broken add-on](using/addons.md#a-broken-add-on).
 
 ## 0.2.11
 
